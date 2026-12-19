@@ -3,6 +3,7 @@
   if (!reader || typeof HTMLDialogElement === 'undefined') return;
   const leaves = [...reader.querySelectorAll('[data-leaf]')];
   const targets = new Map(leaves.map((leaf, i) => [leaf.getAttribute('aria-labelledby'), i]));
+  const headings = leaves.map(leaf => document.getElementById(leaf.getAttribute('aria-labelledby')));
   const notes = reader.querySelector('[data-reader-notes]');
   const dialog = document.querySelector('#reader-footnote');
   const title = dialog.querySelector('h2');
@@ -42,6 +43,13 @@
     el.scrollIntoView({block: 'start'});
   }
 
+  function revealSection(index, focus = false) {
+    const heading = headings[index];
+    if (!heading) return;
+    if (focus) heading.focus({preventScroll: true});
+    reveal(book ? leaves[index] : heading);
+  }
+
   function openNote(id, initiator = null) {
     const entry = document.getElementById(id);
     if (!entry || !notes.contains(entry)) return false;
@@ -59,10 +67,10 @@
     current = positionFromHash(url.hash) ?? (Number.isInteger(requested) && requested >= 0 && requested < leaves.length ? requested : 0);
     render();
     if (book && url.hash.startsWith('#note-')) {
-      reveal(leaves[current].firstElementChild);
+      revealSection(current);
       openNote(url.hash.slice(1), document.getElementById('ref-' + url.hash.slice(6))?.querySelector('a'));
-    } else if (book && !url.hash) {
-      reveal(leaves[current].firstElementChild);
+    } else if (book && (!url.hash || targets.has(url.hash.slice(1)))) {
+      revealSection(current);
     } else if (url.hash) {
       reveal(document.getElementById(url.hash.slice(1)));
     }
@@ -79,7 +87,7 @@
       url.searchParams.delete('view');
       url.searchParams.delete('section');
     }
-    url.hash = leaves[index].firstElementChild.id;
+    url.hash = headings[index].id;
     if (url.href !== location.href) history.pushState(null, '', url);
     current = index;
     book = toBook;
@@ -91,7 +99,7 @@
         {duration: 160, easing: 'ease-out'},
       );
     }
-    reveal(leaves[current].firstElementChild, true);
+    revealSection(current, true);
   }
 
   toolbar.hidden = false;
@@ -105,7 +113,7 @@
       const toBook = mode.dataset.mode === 'book';
       if (toBook === book) return;
       const anchored = positionFromHash(location.hash);
-      const visible = leaves.findLastIndex(leaf => leaf.firstElementChild.getBoundingClientRect().top <= Math.min(180, innerHeight * .27));
+      const visible = leaves.findLastIndex(leaf => leaf.getBoundingClientRect().top <= Math.min(180, innerHeight * .27));
       go(toBook ? (visible >= 0 ? visible : anchored ?? 0) : current, toBook);
       return;
     }
@@ -125,7 +133,7 @@
   dialog.addEventListener('close', () => {
     if (location.hash.startsWith('#note-') && book) {
       const url = new URL(location.href);
-      url.hash = leaves[current].firstElementChild.id;
+      url.hash = headings[current].id;
       history.replaceState(null, '', url);
     }
     trigger?.focus({preventScroll: true});
